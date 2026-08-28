@@ -8,6 +8,8 @@ import {
   playerFromLiftKey,
   playerFromPutKey,
   putDistanceFromCharge,
+  PUT_BLOW,
+  PUT_SWEET,
   stepDash,
   type DashRunner,
 } from "./sports";
@@ -69,7 +71,7 @@ export function Game() {
   const finishDash = useRef<(a: number, b: number) => void>(() => {});
   const finishLift = useRef<(a: number, b: number) => void>(() => {});
   const finishPut = useRef<(a: number, b: number) => void>(() => {});
-  const ended = useRef(false);
+  const putFlightAt = useRef(0);
 
   const maxBet = Math.min(coins[0], coins[1], 6);
 
@@ -92,6 +94,7 @@ export function Game() {
     } else if (s.event === "put") {
       putRef.current = { charge: [0, 0], held: [false, false], locked: [false, false], score: [0, 0] };
       ended.current = false;
+      putFlightAt.current = 0;
       setPutCharge([0, 0]);
       setPutThrown([false, false]);
       setPutDist([0, 0]);
@@ -350,6 +353,7 @@ export function Game() {
   useEffect(() => {
     if (screen !== "put") return;
     ended.current = false;
+    putFlightAt.current = 0;
     const start = performance.now();
     let last = start;
     let lastUi = 0;
@@ -376,7 +380,6 @@ export function Game() {
         setPutLeft(Math.max(0, left));
       }
       if (!ended.current && (left <= 0 || (P.locked[0] && P.locked[1]))) {
-        ended.current = true;
         if (!P.locked[0]) {
           P.held[0] = true;
           releasePut(0);
@@ -385,6 +388,12 @@ export function Game() {
           P.held[1] = true;
           releasePut(1);
         }
+        if (putFlightAt.current === 0) putFlightAt.current = now;
+        if (now - putFlightAt.current < 1800) {
+          raf = requestAnimationFrame(loop);
+          return;
+        }
+        ended.current = true;
         finishPut.current(P.score[0], P.score[1]);
         return;
       }
@@ -617,60 +626,45 @@ export function Game() {
         )}
 
         {screen === "put" && (
-          <div className="mx-auto max-w-lg text-center">
+          <div className="mx-auto max-w-xl space-y-3 text-center">
             <p className="font-mono text-sm">
-              SHOT PUT · hold to wind up, release before you crush your own toes · {putLeft.toFixed(1)}s
-              {putThrown[0] ? ` · P1 ${putDist[0] | 0}m` : ""}
-              {putThrown[1] ? ` · P2 ${putDist[1] | 0}m` : ""}
+              SHOT PUT · hold, dump in the GREEN, then watch it fly · {putLeft.toFixed(1)}s
             </p>
-            <p className="mt-1 font-mono text-[11px] text-amber-200/70">
-              Charge {putCharge[0] | 0}% / {putCharge[1] | 0}% · sweet ~60%
-            </p>
-            <div className="mt-3 flex justify-center gap-6">
-              <button
-                type="button"
+            <div className="grid grid-cols-2 gap-4">
+              <ChargeBar
+                name={P1.name}
+                color="#f97316"
+                charge={putCharge[0]}
+                thrown={putThrown[0]}
+                dist={putDist[0]}
+                holdLabel="HOLD S"
                 disabled={putThrown[0]}
-                onPointerDown={(e) => {
-                  e.preventDefault();
+                onDown={() => {
                   keys.current.add("KeyS");
                   putRef.current.held[0] = true;
                 }}
-                onPointerUp={() => {
+                onUp={() => {
                   keys.current.delete("KeyS");
                   releasePut(0);
                 }}
-                onPointerLeave={() => {
-                  if (keys.current.has("KeyS")) {
-                    keys.current.delete("KeyS");
-                    releasePut(0);
-                  }
-                }}
-                className="rounded-xl bg-orange-500 px-6 py-3 font-black text-black disabled:opacity-40"
-              >
-                HOLD S
-              </button>
-              <button
-                type="button"
+              />
+              <ChargeBar
+                name={P2.name}
+                color="#38bdf8"
+                charge={putCharge[1]}
+                thrown={putThrown[1]}
+                dist={putDist[1]}
+                holdLabel="HOLD K"
                 disabled={putThrown[1]}
-                onPointerDown={(e) => {
-                  e.preventDefault();
+                onDown={() => {
                   keys.current.add("KeyK");
                   putRef.current.held[1] = true;
                 }}
-                onPointerUp={() => {
+                onUp={() => {
                   keys.current.delete("KeyK");
                   releasePut(1);
                 }}
-                onPointerLeave={() => {
-                  if (keys.current.has("KeyK")) {
-                    keys.current.delete("KeyK");
-                    releasePut(1);
-                  }
-                }}
-                className="rounded-xl bg-sky-500 px-6 py-3 font-black text-black disabled:opacity-40"
-              >
-                HOLD K
-              </button>
+              />
             </div>
           </div>
         )}
@@ -762,6 +756,69 @@ function FootPad({
           {right}
         </button>
       </div>
+    </div>
+  );
+}
+
+function ChargeBar({
+  name,
+  color,
+  charge,
+  thrown,
+  dist,
+  holdLabel,
+  disabled,
+  onDown,
+  onUp,
+}: {
+  name: string;
+  color: string;
+  charge: number;
+  thrown: boolean;
+  dist: number;
+  holdLabel: string;
+  disabled: boolean;
+  onDown: () => void;
+  onUp: () => void;
+}) {
+  const pct = Math.max(0, Math.min(100, charge));
+  const inSweet = pct >= PUT_SWEET.lo && pct <= PUT_SWEET.hi;
+  return (
+    <div className="rounded-xl border border-white/10 bg-black/50 p-3 text-left">
+      <div className="mb-1 flex items-center justify-between font-mono text-xs">
+        <span style={{ color }}>{name}</span>
+        <span className={inSweet ? "text-lime-300" : thrown ? "text-amber-200" : "text-white/70"}>
+          {thrown ? `${Math.round(dist)}m` : inSweet ? "SWEET" : `${pct | 0}%`}
+        </span>
+      </div>
+      <div className="relative h-7 overflow-hidden rounded-md bg-white/10">
+        <div
+          className="absolute inset-y-0 bg-lime-400/45"
+          style={{ left: `${PUT_SWEET.lo}%`, width: `${PUT_SWEET.hi - PUT_SWEET.lo}%` }}
+        />
+        <div className="absolute inset-y-0 bg-rose-500/40" style={{ left: `${PUT_BLOW}%`, right: 0 }} />
+        <div className="absolute inset-y-0" style={{ width: `${pct}%`, background: color }} />
+        <div className="absolute top-0 h-full w-0.5 bg-white" style={{ left: `${pct}%` }} />
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[10px] tracking-widest text-white drop-shadow">
+          GREEN = THROW
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={disabled}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onDown();
+        }}
+        onPointerUp={onUp}
+        onPointerLeave={() => {
+          if (!disabled) onUp();
+        }}
+        className="mt-2 w-full rounded-lg py-2 text-sm font-black text-black disabled:opacity-40"
+        style={{ background: color }}
+      >
+        {thrown ? `${Math.round(dist)}m` : holdLabel}
+      </button>
     </div>
   );
 }

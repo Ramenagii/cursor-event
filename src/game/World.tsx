@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows, Environment, PerspectiveCamera } from "@react-three/drei";
+import { ContactShadows, Environment, Html, PerspectiveCamera, Sparkles } from "@react-three/drei";
 import { useMemo, useRef } from "react";
 import type { Group, PerspectiveCamera as Cam } from "three";
 import { SLICES } from "./casino";
@@ -39,7 +39,7 @@ function CameraRig({
         : screen === "lift"
           ? { x: 0, y: 4.4, z: 8.5 }
           : screen === "put"
-            ? { x: 2.5, y: 5.2, z: 13 }
+            ? { x: 3.2, y: 6.2, z: 16 }
             : { x: 0.4, y: 5.2, z: 10.5 };
     c.position.x += (goal.x - c.position.x) * Math.min(1, dt * 3);
     c.position.y += (goal.y - c.position.y) * Math.min(1, dt * 3);
@@ -154,58 +154,99 @@ function LiftStage({ charge }: { charge: number[] }) {
   );
 }
 
+function putLandX(dist: number) {
+  return -5.6 + (Math.max(dist, 4) / 100) * 16;
+}
+
 function ShotBall({
   start,
   dist,
   thrown,
   color,
+  label,
 }: {
   start: [number, number, number];
   dist: number;
   thrown: boolean;
   color: string;
+  label: string;
 }) {
   const mesh = useRef<Group>(null);
   const t = useRef(0);
+  const landX = putLandX(dist);
   useFrame((_, dt) => {
     if (!mesh.current) return;
     if (!thrown) {
       t.current = 0;
-      mesh.current.position.set(start[0] + 0.35, start[1] + 1.15, start[2]);
+      mesh.current.position.set(start[0] + 0.55, start[1] + 1.25, start[2]);
+      mesh.current.visible = true;
       return;
     }
-    t.current = Math.min(1, t.current + dt * 1.15);
+    t.current = Math.min(1, t.current + dt * 0.55);
     const u = t.current;
-    const meters = (dist / 100) * 14;
-    const x = start[0] + 0.4 + meters * u;
-    const y = start[1] + 1.2 + Math.sin(u * Math.PI) * (1.2 + dist * 0.012) * (dist < 12 ? 0.2 : 1);
-    mesh.current.position.set(x, Math.max(0.18, y), start[2]);
+    const x = start[0] + 0.55 + (landX - start[0] - 0.55) * u;
+    const arc = dist < 12 ? 0.35 : 2.4 + dist * 0.02;
+    const y = 0.22 + Math.sin(u * Math.PI) * arc;
+    mesh.current.position.set(x, y, start[2]);
   });
   return (
-    <group ref={mesh}>
-      <mesh castShadow>
-        <sphereGeometry args={[0.22, 12, 12]} />
-        <meshStandardMaterial color={color} metalness={0.7} roughness={0.25} />
-      </mesh>
+    <group>
+      <group ref={mesh}>
+        <mesh castShadow>
+          <sphereGeometry args={[0.38, 16, 16]} />
+          <meshStandardMaterial color={color} metalness={0.55} roughness={0.2} emissive={color} emissiveIntensity={0.35} />
+        </mesh>
+        {thrown && <Sparkles count={16} scale={1.4} size={6} speed={3} color="#fff7ed" />}
+      </group>
+      {thrown && (
+        <group position={[landX, 0, start[2]]}>
+          <mesh position={[0, 0.55, 0]}>
+            <cylinderGeometry args={[0.06, 0.06, 1.1, 8]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          <mesh position={[0.28, 0.95, 0]}>
+            <boxGeometry args={[0.55, 0.28, 0.04]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          <Html position={[0, 1.45, 0]} center distanceFactor={12} occlude={false}>
+            <div className="rounded-md bg-black/80 px-2 py-1 text-center font-mono text-xs font-bold text-white whitespace-nowrap">
+              {label} · {Math.round(dist)}m
+            </div>
+          </Html>
+        </group>
+      )}
     </group>
   );
 }
 
 function PutField() {
+  const ticks = [25, 50, 75, 100];
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[36, 18]} />
+        <planeGeometry args={[40, 18]} />
         <meshStandardMaterial color="#3f2e1a" />
       </mesh>
-      {[4, 8, 12].map((r) => (
-        <mesh key={r} rotation={[-Math.PI / 2, 0, 0]} position={[-5 + r * 0.15, 0.03, 0]}>
-          <ringGeometry args={[r - 0.06, r, 48]} />
-          <meshStandardMaterial color="#e7e5e4" />
-        </mesh>
-      ))}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2, 0.02, 0]} receiveShadow>
+        <planeGeometry args={[22, 6]} />
+        <meshStandardMaterial color="#4a3724" />
+      </mesh>
+      {ticks.map((m) => {
+        const x = putLandX(m);
+        return (
+          <group key={m} position={[x, 0, 0]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+              <planeGeometry args={[0.08, 6]} />
+              <meshStandardMaterial color="#fde68a" />
+            </mesh>
+            <Html position={[0, 0.35, 3.4]} center distanceFactor={14} occlude={false}>
+              <span className="font-mono text-[10px] text-amber-200">{m}m</span>
+            </Html>
+          </group>
+        );
+      })}
       <mesh position={[-6.2, 0.12, 0]} receiveShadow>
-        <cylinderGeometry args={[1.1, 1.1, 0.12, 24]} />
+        <cylinderGeometry args={[1.2, 1.2, 0.14, 24]} />
         <meshStandardMaterial color="#57534e" />
       </mesh>
     </group>
@@ -229,7 +270,17 @@ function Scene({
   const p1x = ((dashPos[1] ?? 0) / 100) * 20 - 10;
   const hub = screen === "title" || screen === "hub" || screen === "spin" || screen === "round" || screen === "final";
   const look: [number, number, number] =
-    screen === "dash" ? [(p0 + p1x) / 2, 1.1, 0] : screen === "put" ? [2, 1.1, 0] : [0, 1.25, 0];
+    screen === "dash"
+      ? [(p0 + p1x) / 2, 1.1, 0]
+      : screen === "put"
+        ? [
+            putThrown[0] || putThrown[1]
+              ? (putLandX(putDist[0] ?? 0) + putLandX(putDist[1] ?? 0)) / 2
+              : -1.5,
+            1.2,
+            0,
+          ]
+        : [0, 1.25, 0];
 
   return (
     <>
@@ -304,13 +355,15 @@ function Scene({
             start={[-6.2, 0, -1.1]}
             dist={putDist[0] ?? 0}
             thrown={!!putThrown[0]}
-            color="#cbd5e1"
+            color="#f97316"
+            label={p1.name}
           />
           <ShotBall
             start={[-6.2, 0, 1.1]}
             dist={putDist[1] ?? 0}
             thrown={!!putThrown[1]}
-            color="#e2e8f0"
+            color="#38bdf8"
+            label={p2.name}
           />
         </>
       )}
@@ -350,7 +403,7 @@ export function World(props: WorldProps) {
         style={{ width: "100%", height: "100%", display: "block" }}
       >
         <color attach="background" args={["#12081a"]} />
-        <fog attach="fog" args={["#12081a", 14, 38]} />
+        <fog attach="fog" args={["#12081a", 22, 55]} />
         <Scene {...props} />
       </Canvas>
     </div>

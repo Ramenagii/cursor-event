@@ -65,8 +65,11 @@ export function playerFromPutKey(code: string): 0 | 1 | -1 {
 }
 
 /** Shot put: sweet 52–68. Overwind dumps it on your feet. */
+export const PUT_SWEET = { lo: 52, hi: 68 };
+export const PUT_BLOW = 92;
+
 export function putDistanceFromCharge(charge: number): number {
-  if (charge >= 92) return 6;
-  if (charge >= 52 && charge <= 68) return 100;
+  if (charge >= PUT_BLOW) return 6;
+  if (charge >= PUT_SWEET.lo && charge <= PUT_SWEET.hi) return 100;
   return Math.max(8, 100 - Math.abs(60 - charge) * 1.7);
 }

@@ -71,6 +71,7 @@ export function Game() {
   const finishDash = useRef<(a: number, b: number) => void>(() => {});
   const finishLift = useRef<(a: number, b: number) => void>(() => {});
   const finishPut = useRef<(a: number, b: number) => void>(() => {});
+  const ended = useRef(false);
   const putFlightAt = useRef(0);
 
   const maxBet = Math.min(coins[0], coins[1], 6);

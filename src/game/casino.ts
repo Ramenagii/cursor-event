@@ -1,4 +1,4 @@
-export type EventId = "dash" | "lift" | "put";
+import { EVENTS, remainingEvents, type EventId } from "./events";
 
 export type Slice = {
   id: string;
@@ -9,26 +9,50 @@ export type Slice = {
   color: string;
 };
 
-export const SLICES: Slice[] = [
-  { id: "d1", label: "100m DASH", weight: 18, event: "dash", gamble: "none", color: "#f59e0b" },
-  { id: "l1", label: "YEET LIFT", weight: 16, event: "lift", gamble: "none", color: "#38bdf8" },
-  { id: "p1", label: "SHOT PUT", weight: 18, event: "put", gamble: "none", color: "#c084fc" },
-  { id: "j1", label: "JACKPOT", weight: 10, event: "dash", gamble: "jackpot", color: "#a3e635" },
-  { id: "d2", label: "100m DASH", weight: 14, event: "dash", gamble: "none", color: "#fb923c" },
-  { id: "p2", label: "SHOT PUT", weight: 12, event: "put", gamble: "none", color: "#a855f7" },
-  { id: "b1", label: "HOUSE WINS", weight: 12, event: "put", gamble: "bust", color: "#f43f5e" },
-];
+export function slicesFor(played: readonly EventId[]): Slice[] {
+  const left = remainingEvents(played);
+  const sports: Slice[] = left.map((id) => ({
+    id,
+    label: EVENTS[id].label,
+    weight: 22,
+    event: id,
+    gamble: "none",
+    color: EVENTS[id].color,
+  }));
+  if (left.length === 0) return sports;
+  const fallback = left[0];
+  return [
+    ...sports,
+    { id: "jackpot", label: "JACKPOT", weight: 5, event: fallback, gamble: "jackpot", color: "#a3e635" },
+    { id: "bust", label: "HOUSE WINS", weight: 5, event: fallback, gamble: "bust", color: "#f43f5e" },
+  ];
+}
 
-export function spinWheel(): Slice {
-  const total = SLICES.reduce((s, x) => s + x.weight, 0);
+/** Legacy full wheel (unused in session play). */
+export const SLICES: Slice[] = slicesFor([]);
+
+function pickWeighted(slices: Slice[]): Slice {
+  const total = slices.reduce((s, x) => s + x.weight, 0);
   let n = Math.random() * total;
-  for (const slice of SLICES) {
+  for (const slice of slices) {
     n -= slice.weight;
     if (n <= 0) return slice;
   }
-  return SLICES[0];
+  return slices[0];
 }
 
-export function sliceIndex(slice: Slice): number {
-  return SLICES.findIndex((s) => s.id === slice.id);
+export function spinWheel(played: readonly EventId[] = []): { slice: Slice; event: EventId; slices: Slice[] } {
+  const left = remainingEvents(played);
+  const slices = slicesFor(played);
+  if (left.length === 0) {
+    return { slice: slices[0], event: "dash", slices };
+  }
+  const slice = pickWeighted(slices);
+  const event = slice.gamble === "none" ? slice.event : left[Math.floor(Math.random() * left.length)]!;
+  return { slice, event, slices };
+}
+
+export function sliceIndex(slice: Slice, slices: Slice[]): number {
+  const i = slices.findIndex((s) => s.id === slice.id);
+  return i < 0 ? 0 : i;
 }

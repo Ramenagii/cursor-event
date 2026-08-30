@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import type { Group } from "three";
 import type { Pose } from "./types";
+import { sampleJump } from "./jumpClip";
 
 type Props = {
   color: string;
@@ -14,6 +15,9 @@ type Props = {
   name?: string;
   speed?: number;
   charge?: number;
+  jumpPower?: number;
+  /** World units to travel during a jump clip. 0 = vertical hurdle hop. */
+  jumpTravel?: number;
 };
 
 function damp(cur: number, target: number, dt: number, speed: number) {
@@ -28,6 +32,8 @@ export function LowPolyRobot({
   name,
   speed = 0,
   charge = 0,
+  jumpPower = 2,
+  jumpTravel = 4.4,
 }: Props) {
   const root = useRef<Group>(null);
   const hips = useRef<Group>(null);
@@ -74,10 +80,11 @@ export function LowPolyRobot({
       a.hopT = 0.42;
     }
     if (a.hopT > 0) a.hopT -= dt;
-    const jumpPhase = a.hopT > 0 ? Math.sin((1 - a.hopT / 0.42) * Math.PI) : 0;
-    a.hopY = damp(a.hopY, jumpPhase * 0.55, dt, 14);
+    const idleHop = a.hopT > 0 ? Math.sin((1 - a.hopT / 0.42) * Math.PI) : 0;
+    a.hopY = pose === "jump" ? 0 : damp(a.hopY, idleHop * 0.55, dt, 14);
 
     let bob = 0;
+    let extraFwd = 0;
     let leanX = 0;
     let leanZ = 0;
     let yaw = facing;
@@ -99,10 +106,10 @@ export function LowPolyRobot({
       headY = Math.sin(t * 0.7) * 0.25;
       hipY = Math.sin(t * 1.1) * 0.04;
       if (a.hopT > 0) {
-        lLeg = -0.7 * jumpPhase;
-        rLeg = -0.7 * jumpPhase;
-        lArm = -0.9 * jumpPhase;
-        rArm = -0.9 * jumpPhase;
+        lLeg = -0.7 * idleHop;
+        rLeg = -0.7 * idleHop;
+        lArm = -0.9 * idleHop;
+        rArm = -0.9 * idleHop;
       }
     } else if (run) {
       const swing = Math.sin(t * cadence);
@@ -135,6 +142,19 @@ export function LowPolyRobot({
       rArm = -press;
       torsoX = squat * 0.4;
       headX = squat * 0.3;
+    } else if (pose === "jump") {
+      const j = sampleJump(a.age, jumpTravel, jumpPower);
+      bob = j.bob;
+      extraFwd = j.extraFwd;
+      leanX = j.leanX;
+      lLeg = j.lLeg;
+      rLeg = j.rLeg;
+      lArm = j.lArm;
+      rArm = j.rArm;
+      lArmZ = j.lArmZ;
+      rArmZ = j.rArmZ;
+      torsoX = j.torsoX;
+      headX = j.headX;
     } else if (pose === "throw") {
       const wind = (charge / 100) * 1.4;
       leanX = -0.15 - wind * 0.2;
@@ -165,34 +185,46 @@ export function LowPolyRobot({
     }
 
     const y = position[1] + bob + a.hopY;
-    g.position.x = damp(g.position.x, position[0], dt, stumble ? 4 : 12);
-    g.position.y = damp(g.position.y, y, dt, 16);
-    g.position.z = damp(g.position.z, position[2], dt, 12);
-    if (!stumble) {
-      g.rotation.x = damp(g.rotation.x, leanX, dt, 8);
-      g.rotation.z = damp(g.rotation.z, leanZ, dt, 8);
-      g.rotation.y = damp(g.rotation.y, yaw, dt, 8);
-    } else {
+    const x = position[0] + Math.sin(facing) * extraFwd;
+    const z = position[2] + Math.cos(facing) * extraFwd;
+    if (pose === "jump") {
+      g.position.x = x;
+      g.position.y = y;
+      g.position.z = z;
       g.rotation.x = leanX;
       g.rotation.z = leanZ;
       g.rotation.y = yaw;
+    } else {
+      g.position.x = damp(g.position.x, x, dt, stumble ? 4 : 12);
+      g.position.y = damp(g.position.y, y, dt, 16);
+      g.position.z = damp(g.position.z, z, dt, 12);
+      if (!stumble) {
+        g.rotation.x = damp(g.rotation.x, leanX, dt, 8);
+        g.rotation.z = damp(g.rotation.z, leanZ, dt, 8);
+        g.rotation.y = damp(g.rotation.y, yaw, dt, 8);
+      } else {
+        g.rotation.x = leanX;
+        g.rotation.z = leanZ;
+        g.rotation.y = yaw;
+      }
     }
 
+    const limbSpeed = pose === "jump" ? 40 : 14;
     if (hips.current) hips.current.rotation.y = damp(hips.current.rotation.y, hipY, dt, 8);
-    if (torso.current) torso.current.rotation.x = damp(torso.current.rotation.x, torsoX, dt, 8);
+    if (torso.current) torso.current.rotation.x = pose === "jump" ? torsoX : damp(torso.current.rotation.x, torsoX, dt, 8);
     if (head.current) {
-      head.current.rotation.x = damp(head.current.rotation.x, headX, dt, 8);
+      head.current.rotation.x = pose === "jump" ? headX : damp(head.current.rotation.x, headX, dt, 8);
       head.current.rotation.y = damp(head.current.rotation.y, headY, dt, 6);
     }
-    if (leftLeg.current) leftLeg.current.rotation.x = damp(leftLeg.current.rotation.x, lLeg, dt, 14);
-    if (rightLeg.current) rightLeg.current.rotation.x = damp(rightLeg.current.rotation.x, rLeg, dt, 14);
+    if (leftLeg.current) leftLeg.current.rotation.x = pose === "jump" ? lLeg : damp(leftLeg.current.rotation.x, lLeg, dt, limbSpeed);
+    if (rightLeg.current) rightLeg.current.rotation.x = pose === "jump" ? rLeg : damp(rightLeg.current.rotation.x, rLeg, dt, limbSpeed);
     if (leftArm.current) {
-      leftArm.current.rotation.x = damp(leftArm.current.rotation.x, lArm, dt, 14);
-      leftArm.current.rotation.z = damp(leftArm.current.rotation.z, lArmZ, dt, 10);
+      leftArm.current.rotation.x = pose === "jump" ? lArm : damp(leftArm.current.rotation.x, lArm, dt, limbSpeed);
+      leftArm.current.rotation.z = pose === "jump" ? lArmZ : damp(leftArm.current.rotation.z, lArmZ, dt, 10);
     }
     if (rightArm.current) {
-      rightArm.current.rotation.x = damp(rightArm.current.rotation.x, rArm, dt, 14);
-      rightArm.current.rotation.z = damp(rightArm.current.rotation.z, rArmZ, dt, 10);
+      rightArm.current.rotation.x = pose === "jump" ? rArm : damp(rightArm.current.rotation.x, rArm, dt, limbSpeed);
+      rightArm.current.rotation.z = pose === "jump" ? rArmZ : damp(rightArm.current.rotation.z, rArmZ, dt, 10);
     }
     a.dust *= 0.92;
   });
@@ -266,7 +298,7 @@ export function LowPolyRobot({
           </Html>
         )}
       </group>
-      {(pose === "run" || pose === "win") && (
+      {(pose === "run" || pose === "win" || pose === "jump") && (
         <Sparkles
           position={[position[0], 0.3, position[2]]}
           count={pose === "win" ? 28 : 10}

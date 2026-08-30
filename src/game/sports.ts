@@ -3,8 +3,6 @@ export const DASH_KEYS = {
   right: ["KeyD", "KeyL"] as const,
 };
 
-export const LIFT_KEYS = ["KeyW", "KeyI"] as const;
-
 export type DashRunner = {
   pos: number;
   spd: number;
@@ -12,7 +10,12 @@ export type DashRunner = {
   lastAt: number;
   expect: 0 | 1 | -1;
   combo: number;
+  jumpedAt: number;
 };
+
+export function freshRunner(): DashRunner {
+  return { pos: 0, spd: 0, stun: 0, lastAt: 0, expect: -1, combo: 0, jumpedAt: 0 };
+}
 
 export function playerFromDashKey(code: string): { player: 0 | 1; foot: 0 | 1 } | null {
   if (code === "KeyA") return { player: 0, foot: 0 };
@@ -25,6 +28,12 @@ export function playerFromDashKey(code: string): { player: 0 | 1; foot: 0 | 1 } 
 export function playerFromLiftKey(code: string): 0 | 1 | -1 {
   if (code === "KeyW") return 0;
   if (code === "KeyI") return 1;
+  return -1;
+}
+
+export function playerFromPutKey(code: string): 0 | 1 | -1 {
+  if (code === "KeyS") return 0;
+  if (code === "KeyK") return 1;
   return -1;
 }
 
@@ -58,13 +67,6 @@ export function liftScoreFromCharge(charge: number): number {
   return Math.max(0, 100 - Math.abs(70 - charge) * 2);
 }
 
-export function playerFromPutKey(code: string): 0 | 1 | -1 {
-  if (code === "KeyS") return 0;
-  if (code === "KeyK") return 1;
-  return -1;
-}
-
-/** Shot put: sweet 52–68. Overwind dumps it on your feet. */
 export const PUT_SWEET = { lo: 52, hi: 68 };
 export const PUT_BLOW = 92;
 
@@ -72,4 +74,67 @@ export function putDistanceFromCharge(charge: number): number {
   if (charge >= PUT_BLOW) return 6;
   if (charge >= PUT_SWEET.lo && charge <= PUT_SWEET.hi) return 100;
   return Math.max(8, 100 - Math.abs(60 - charge) * 1.7);
+}
+
+export const JAV_SWEET = { lo: 48, hi: 64 };
+export const JAV_BLOW = 90;
+
+export function javelinDistanceFromCharge(charge: number): number {
+  if (charge >= JAV_BLOW) return 9;
+  if (charge >= JAV_SWEET.lo && charge <= JAV_SWEET.hi) return 90;
+  return Math.max(10, 90 - Math.abs(56 - charge) * 1.5);
+}
+
+export const HAMMER_SWEET = { lo: 58, hi: 74 };
+export const HAMMER_BLOW = 94;
+
+export function hammerDistanceFromCharge(charge: number): number {
+  if (charge >= HAMMER_BLOW) return 5;
+  if (charge >= HAMMER_SWEET.lo && charge <= HAMMER_SWEET.hi) return 80;
+  return Math.max(6, 80 - Math.abs(66 - charge) * 1.6);
+}
+
+export function vaultScoreFromCharge(charge: number): number {
+  if (charge >= 100) return 0;
+  if (charge >= 60 && charge <= 76) return 6.0;
+  return Math.max(0, 6 - Math.abs(68 - charge) * 0.08);
+}
+
+export function oscillateCharge(now: number, speed: number): number {
+  return 50 + Math.sin(now * speed) * 50;
+}
+
+export function archeryScore(charge: number): number {
+  const d = Math.abs(50 - charge);
+  if (d <= 6) return 10;
+  if (d <= 14) return 8;
+  if (d <= 24) return 5;
+  if (d <= 36) return 3;
+  return 1;
+}
+
+export function highJumpScore(charge: number): number {
+  const d = Math.abs(50 - charge);
+  if (d <= 12) return 2.3;
+  if (d <= 22) return 2.0;
+  if (d <= 34) return 1.6;
+  return 1.2;
+}
+
+export const HURDLE_MARKS = [22, 42, 62, 82];
+
+export function hurdleHit(pos: number, jumpedAt: number, now: number): boolean {
+  for (const m of HURDLE_MARKS) {
+    if (pos >= m && pos < m + 3) {
+      return now - jumpedAt > 420;
+    }
+  }
+  return false;
+}
+
+export function longJumpDist(spd: number, board: number): number {
+  const takeoff = Math.max(0, 1 - Math.abs(board - 78) / 22);
+  const dump = board >= 96;
+  if (dump) return Math.max(1, spd * 0.08);
+  return Math.max(2, spd * (0.55 + takeoff * 1.4));
 }

@@ -26,7 +26,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
     id: "hurdles",
     label: "HURDLES",
     color: "#fbbf24",
-    hint: "Run A-D / J-L. Jump W / I at each hurdle or eat wood.",
+    hint: "Run A-D / J-L. Jump W / I near each bar.",
   },
   lift: { id: "lift", label: "YEET LIFT", color: "#38bdf8", hint: "Hold W / I, release in the green." },
   put: { id: "put", label: "SHOT PUT", color: "#c084fc", hint: "Hold S / K, dump in the green, watch it fly." },

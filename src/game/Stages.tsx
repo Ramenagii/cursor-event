@@ -41,16 +41,16 @@ export function Track({ hurdles = false }: { hurdles?: boolean }) {
             <group key={m} position={[x, 0, 0]}>
               {[-0.9, 0.9].map((z) => (
                 <group key={z} position={[0, 0, z]}>
-                  <mesh position={[-0.45, 0.55, 0]} castShadow>
-                    <boxGeometry args={[0.08, 1.1, 0.08]} />
+                  <mesh position={[0, 0.5, -0.52]} castShadow>
+                    <boxGeometry args={[0.12, 1, 0.12]} />
                     <meshStandardMaterial color="#f8fafc" />
                   </mesh>
-                  <mesh position={[0.45, 0.55, 0]} castShadow>
-                    <boxGeometry args={[0.08, 1.1, 0.08]} />
+                  <mesh position={[0, 0.5, 0.52]} castShadow>
+                    <boxGeometry args={[0.12, 1, 0.12]} />
                     <meshStandardMaterial color="#f8fafc" />
                   </mesh>
-                  <mesh position={[0, 0.72, 0]} castShadow>
-                    <boxGeometry args={[1.05, 0.08, 0.12]} />
+                  <mesh position={[0, 0.82, 0]} castShadow>
+                    <boxGeometry args={[0.28, 0.12, 1.2]} />
                     <meshStandardMaterial color="#f97316" />
                   </mesh>
                 </group>
@@ -304,7 +304,37 @@ export function HammerCage() {
   );
 }
 
-export function ArcheryRange() {
+function LoosedArrow({ z, fly }: { z: number; fly: boolean }) {
+  const ref = useRef<Group>(null);
+  const t0 = useRef<number | null>(null);
+  useFrame((state) => {
+    const g = ref.current;
+    if (!g) return;
+    if (!fly) {
+      t0.current = null;
+      g.visible = false;
+      return;
+    }
+    if (t0.current === null) t0.current = state.clock.elapsedTime;
+    const u = Math.min(1, (state.clock.elapsedTime - t0.current) / 0.62);
+    g.visible = true;
+    g.position.set(-4.6 + u * 12.9, 1.18 + Math.sin(u * Math.PI) * 0.55, z);
+  });
+  return (
+    <group ref={ref} rotation={[0, 0, Math.PI / 2]} visible={false}>
+      <mesh>
+        <cylinderGeometry args={[0.035, 0.035, 0.95, 6]} />
+        <meshStandardMaterial color="#e7e5e4" />
+      </mesh>
+      <mesh position={[0, 0.42, 0]}>
+        <coneGeometry args={[0.07, 0.16, 6]} />
+        <meshStandardMaterial color="#a8a29e" />
+      </mesh>
+    </group>
+  );
+}
+
+export function ArcheryRange({ loosed = [false, false] }: { loosed?: boolean[] }) {
   return (
     <group>
       <Ground color="#14532d" w={36} d={16} />
@@ -314,16 +344,22 @@ export function ArcheryRange() {
             <cylinderGeometry args={[0.08, 0.08, 2.2, 8]} />
             <meshStandardMaterial color="#a8a29e" />
           </mesh>
-          <mesh position={[0, 1.7, 0.08]} rotation={[0, 0, 0]}>
-            <cylinderGeometry args={[0.55, 0.55, 0.12, 24]} />
+          <mesh position={[0, 1.7, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.7, 0.7, 0.1, 24]} />
+            <meshStandardMaterial color="#fafafa" />
+          </mesh>
+          <mesh position={[-0.06, 1.7, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.5, 0.5, 0.08, 24]} />
             <meshStandardMaterial color={i === 0 ? "#f97316" : "#38bdf8"} />
           </mesh>
-          <mesh position={[0, 1.7, 0.14]}>
-            <cylinderGeometry args={[0.28, 0.28, 0.08, 20]} />
+          <mesh position={[-0.11, 1.7, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.22, 0.22, 0.07, 20]} />
             <meshStandardMaterial color="#facc15" />
           </mesh>
         </group>
       ))}
+      <LoosedArrow z={-1.2} fly={!!loosed[0]} />
+      <LoosedArrow z={1.2} fly={!!loosed[1]} />
       <mesh position={[-6, 0.04, 0]} receiveShadow>
         <boxGeometry args={[3, 0.08, 4]} />
         <meshStandardMaterial color="#78716c" />

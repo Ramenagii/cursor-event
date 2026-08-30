@@ -11,10 +11,11 @@ export type DashRunner = {
   expect: 0 | 1 | -1;
   combo: number;
   jumpedAt: number;
+  cleared: number;
 };
 
 export function freshRunner(): DashRunner {
-  return { pos: 0, spd: 0, stun: 0, lastAt: 0, expect: -1, combo: 0, jumpedAt: 0 };
+  return { pos: 0, spd: 0, stun: 0, lastAt: 0, expect: -1, combo: 0, jumpedAt: 0, cleared: 0 };
 }
 
 export function playerFromDashKey(code: string): { player: 0 | 1; foot: 0 | 1 } | null {
@@ -63,41 +64,41 @@ export function stepDash(r: DashRunner, foot: 0 | 1, now: number): { stumble: bo
 
 export function liftScoreFromCharge(charge: number): number {
   if (charge >= 100) return 0;
-  if (charge >= 62 && charge <= 78) return 100;
-  return Math.max(0, 100 - Math.abs(70 - charge) * 2);
+  if (charge >= 67 && charge <= 73) return 100;
+  return Math.max(0, 100 - Math.abs(70 - charge) * 3.4);
 }
 
-export const PUT_SWEET = { lo: 52, hi: 68 };
-export const PUT_BLOW = 92;
+export const PUT_SWEET = { lo: 57, hi: 63 };
+export const PUT_BLOW = 88;
 
 export function putDistanceFromCharge(charge: number): number {
   if (charge >= PUT_BLOW) return 6;
   if (charge >= PUT_SWEET.lo && charge <= PUT_SWEET.hi) return 100;
-  return Math.max(8, 100 - Math.abs(60 - charge) * 1.7);
+  return Math.max(8, 100 - Math.abs(60 - charge) * 2.6);
 }
 
-export const JAV_SWEET = { lo: 48, hi: 64 };
-export const JAV_BLOW = 90;
+export const JAV_SWEET = { lo: 54, hi: 60 };
+export const JAV_BLOW = 86;
 
 export function javelinDistanceFromCharge(charge: number): number {
   if (charge >= JAV_BLOW) return 9;
   if (charge >= JAV_SWEET.lo && charge <= JAV_SWEET.hi) return 90;
-  return Math.max(10, 90 - Math.abs(56 - charge) * 1.5);
+  return Math.max(10, 90 - Math.abs(57 - charge) * 2.4);
 }
 
-export const HAMMER_SWEET = { lo: 58, hi: 74 };
-export const HAMMER_BLOW = 94;
+export const HAMMER_SWEET = { lo: 63, hi: 69 };
+export const HAMMER_BLOW = 90;
 
 export function hammerDistanceFromCharge(charge: number): number {
   if (charge >= HAMMER_BLOW) return 5;
   if (charge >= HAMMER_SWEET.lo && charge <= HAMMER_SWEET.hi) return 80;
-  return Math.max(6, 80 - Math.abs(66 - charge) * 1.6);
+  return Math.max(6, 80 - Math.abs(66 - charge) * 2.5);
 }
 
 export function vaultScoreFromCharge(charge: number): number {
   if (charge >= 100) return 0;
-  if (charge >= 60 && charge <= 76) return 6.0;
-  return Math.max(0, 6 - Math.abs(68 - charge) * 0.08);
+  if (charge >= 66 && charge <= 72) return 6.0;
+  return Math.max(0, 6 - Math.abs(69 - charge) * 0.14);
 }
 
 export function oscillateCharge(now: number, speed: number): number {
@@ -106,27 +107,38 @@ export function oscillateCharge(now: number, speed: number): number {
 
 export function archeryScore(charge: number): number {
   const d = Math.abs(50 - charge);
-  if (d <= 6) return 10;
-  if (d <= 14) return 8;
-  if (d <= 24) return 5;
-  if (d <= 36) return 3;
+  if (d <= 3) return 10;
+  if (d <= 7) return 8;
+  if (d <= 14) return 5;
+  if (d <= 24) return 3;
   return 1;
 }
 
 export function highJumpScore(charge: number): number {
   const d = Math.abs(50 - charge);
-  if (d <= 12) return 2.3;
-  if (d <= 22) return 2.0;
-  if (d <= 34) return 1.6;
+  if (d <= 4) return 2.3;
+  if (d <= 8) return 2.0;
+  if (d <= 16) return 1.6;
   return 1.2;
 }
 
 export const HURDLE_MARKS = [22, 42, 62, 82];
 
-export function hurdleHit(pos: number, jumpedAt: number, now: number): boolean {
-  for (const m of HURDLE_MARKS) {
-    if (pos >= m && pos < m + 3) {
-      return now - jumpedAt > 420;
+/** Jump counts for a hurdle from 12m before the bar to 6m after. */
+export function markHurdleJump(r: DashRunner) {
+  for (let i = 0; i < HURDLE_MARKS.length; i++) {
+    const m = HURDLE_MARKS[i];
+    if (r.pos >= m - 12 && r.pos < m + 6) r.cleared |= 1 << i;
+  }
+}
+
+/** Clip once past a bar that was never jumped. Marks it done so stun cannot loop. */
+export function hurdleClip(r: DashRunner): boolean {
+  for (let i = 0; i < HURDLE_MARKS.length; i++) {
+    if (r.cleared & (1 << i)) continue;
+    if (r.pos >= HURDLE_MARKS[i] + 6) {
+      r.cleared |= 1 << i;
+      return true;
     }
   }
   return false;

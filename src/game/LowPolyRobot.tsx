@@ -18,10 +18,15 @@ type Props = {
   jumpPower?: number;
   /** World units to travel during a jump clip. 0 = vertical hurdle hop. */
   jumpTravel?: number;
+  released?: boolean;
 };
 
 function damp(cur: number, target: number, dt: number, speed: number) {
   return cur + (target - cur) * (1 - Math.exp(-speed * dt));
+}
+
+function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * Math.max(0, Math.min(1, t));
 }
 
 export function LowPolyRobot({
@@ -34,6 +39,7 @@ export function LowPolyRobot({
   charge = 0,
   jumpPower = 2,
   jumpTravel = 4.4,
+  released = false,
 }: Props) {
   const root = useRef<Group>(null);
   const hips = useRef<Group>(null);
@@ -50,6 +56,8 @@ export function LowPolyRobot({
     hopT: 0,
     hopY: 0,
     dust: 0,
+    released: false,
+    releaseAge: 0,
   });
 
   useFrame((state, dt) => {
@@ -71,17 +79,22 @@ export function LowPolyRobot({
     const win = pose === "win";
     const sad = pose === "sad";
     const sprint = run && speed > 16;
-    const walk = run && !sprint;
-    const cadence = sprint ? 16 : walk ? 10 : 0;
+    const cadence = run ? 7.5 + Math.min(11, Math.max(0, speed) * 0.38) : 0;
 
     a.hop -= dt;
     if (idle && a.hop <= 0) {
-      a.hop = 2.8 + Math.random() * 2.2;
-      a.hopT = 0.42;
+      a.hop = 3.2 + Math.random() * 2.6;
+      a.hopT = 0.48;
     }
     if (a.hopT > 0) a.hopT -= dt;
-    const idleHop = a.hopT > 0 ? Math.sin((1 - a.hopT / 0.42) * Math.PI) : 0;
-    a.hopY = pose === "jump" ? 0 : damp(a.hopY, idleHop * 0.55, dt, 14);
+    const idleHop = a.hopT > 0 ? Math.sin((1 - a.hopT / 0.48) * Math.PI) : 0;
+    a.hopY = pose === "jump" ? 0 : damp(a.hopY, idleHop * 0.42, dt, 12);
+
+    if (a.released !== released) {
+      a.released = released;
+      a.releaseAge = 0;
+    }
+    if (released) a.releaseAge += dt;
 
     let bob = 0;
     let extraFwd = 0;
@@ -100,48 +113,66 @@ export function LowPolyRobot({
     let torsoX = 0;
 
     if (idle) {
-      bob = Math.sin(t * 2.2) * 0.035;
-      lArm = 0.18 + Math.sin(t * 1.4) * 0.08;
-      rArm = 0.18 + Math.cos(t * 1.6) * 0.08;
-      headY = Math.sin(t * 0.7) * 0.25;
-      hipY = Math.sin(t * 1.1) * 0.04;
+      bob = Math.sin(t * 1.6) * 0.028 + idleHop * 0.08;
+      hipY = Math.sin(t * 0.9) * 0.12;
+      lArm = 0.22 + Math.sin(t * 1.15) * 0.1;
+      rArm = 0.22 + Math.cos(t * 1.05) * 0.1;
+      lArmZ = 0.18 + Math.sin(t * 0.8) * 0.06;
+      rArmZ = -0.18 - Math.cos(t * 0.8) * 0.06;
+      headY = Math.sin(t * 0.45) * 0.35;
+      headX = Math.sin(t * 0.33) * 0.08;
       if (a.hopT > 0) {
-        lLeg = -0.7 * idleHop;
-        rLeg = -0.7 * idleHop;
-        lArm = -0.9 * idleHop;
-        rArm = -0.9 * idleHop;
+        lLeg = -0.85 * idleHop;
+        rLeg = 0.25 * idleHop;
+        lArm = -1.05 * idleHop;
+        rArm = -0.35 * idleHop;
+        leanX = -0.12 * idleHop;
+      } else {
+        lLeg = 0.08 + Math.sin(t * 1.6) * 0.04;
+        rLeg = 0.08 - Math.sin(t * 1.6) * 0.04;
       }
     } else if (run) {
       const swing = Math.sin(t * cadence);
-      bob = Math.abs(Math.sin(t * cadence)) * (sprint ? 0.16 : 0.1);
-      leanX = sprint ? -0.28 : -0.14;
-      lLeg = swing * (sprint ? 0.95 : 0.7);
-      rLeg = -swing * (sprint ? 0.95 : 0.7);
-      lArm = -swing * (sprint ? 1.05 : 0.75);
-      rArm = swing * (sprint ? 1.05 : 0.75);
-      torsoX = Math.sin(t * cadence) * 0.08;
-      a.dust = Math.abs(swing) > 0.92 ? 1 : a.dust * 0.9;
+      const plant = Math.abs(Math.sin(t * cadence));
+      bob = plant * (sprint ? 0.14 : 0.08);
+      leanX = sprint ? -0.32 : -0.16;
+      hipY = swing * 0.22;
+      lLeg = swing * (sprint ? 1.05 : 0.78);
+      rLeg = -swing * (sprint ? 1.05 : 0.78);
+      lArm = -swing * (sprint ? 1.15 : 0.82);
+      rArm = swing * (sprint ? 1.15 : 0.82);
+      lArmZ = 0.22 + plant * 0.12;
+      rArmZ = -0.22 - plant * 0.12;
+      torsoX = swing * 0.1;
+      headY = -swing * 0.08;
+      a.dust = plant > 0.94 ? 1 : a.dust * 0.88;
     } else if (stumble) {
-      const fall = Math.min(1, a.age / 0.28);
-      leanX = 1.25 * fall;
-      leanZ = Math.sin(a.age * 18) * 0.55 * (1 - fall * 0.4);
-      yaw = facing + a.age * 8 * (1 - fall);
-      bob = -0.35 * fall;
-      lLeg = 0.8;
-      rLeg = -0.4;
-      lArm = -1.6;
-      rArm = 0.9;
-      a.dust = 1;
+      const fall = Math.min(1, a.age / 0.34);
+      const settle = Math.min(1, Math.max(0, (a.age - 0.34) / 0.4));
+      leanX = 1.15 * fall - 0.25 * settle;
+      leanZ = Math.sin(Math.min(a.age, 0.4) * 22) * 0.35 * (1 - settle);
+      yaw = facing + Math.sin(Math.min(1, a.age / 0.3) * Math.PI) * 0.45;
+      bob = -0.32 * fall + 0.06 * settle;
+      lLeg = 0.85 * fall;
+      rLeg = -0.25 + 0.4 * fall;
+      lArm = -1.45;
+      rArm = 0.75;
+      headX = 0.35 * fall;
+      a.dust = fall < 1 ? 1 : a.dust * 0.9;
     } else if (lift) {
-      const squat = (charge / 100) * 0.45;
-      bob = -squat;
-      lLeg = 0.55 + squat;
-      rLeg = 0.55 + squat;
-      const press = 0.4 + (charge / 100) * 2.1;
+      const squat = (charge / 100) * 0.52;
+      const shake = charge > 50 ? Math.sin(t * 42) * 0.03 * (charge / 100) : 0;
+      bob = -squat + shake;
+      lLeg = 0.5 + squat;
+      rLeg = 0.5 + squat;
+      const press = 0.35 + (charge / 100) * 2.25;
       lArm = -press;
       rArm = -press;
-      torsoX = squat * 0.4;
-      headX = squat * 0.3;
+      lArmZ = 0.2 + squat * 0.15;
+      rArmZ = -0.2 - squat * 0.15;
+      torsoX = squat * 0.55;
+      headX = squat * 0.4;
+      leanX = squat * 0.15;
     } else if (pose === "jump") {
       const j = sampleJump(a.age, jumpTravel, jumpPower);
       bob = j.bob;
@@ -156,32 +187,51 @@ export function LowPolyRobot({
       torsoX = j.torsoX;
       headX = j.headX;
     } else if (pose === "throw") {
-      const wind = (charge / 100) * 1.4;
-      leanX = -0.15 - wind * 0.2;
-      rArm = 0.4 + wind;
-      rArmZ = 0.7 + wind * 0.4;
-      lArm = -0.5;
-      lLeg = 0.35;
-      rLeg = -0.2;
-      torsoX = wind * 0.15;
+      const wind = Math.min(1, charge / 100);
+      if (!released) {
+        leanX = -0.12 - wind * 0.38;
+        rArm = 0.35 + wind * 1.55;
+        rArmZ = 0.55 + wind * 0.7;
+        lArm = -0.35 - wind * 0.4;
+        lLeg = 0.4 * wind;
+        rLeg = -0.28 * wind;
+        torsoX = wind * 0.22;
+        headX = -wind * 0.1;
+      } else {
+        const u = Math.min(1, a.releaseAge / 0.38);
+        const snap = Math.sin(Math.min(1, u * 1.2) * Math.PI);
+        leanX = lerp(-0.5, 0.35, u);
+        rArm = lerp(1.8, -0.9, Math.min(1, u * 1.4));
+        rArmZ = lerp(1.2, 0.15, u);
+        lArm = lerp(-0.7, 0.35, u);
+        lLeg = lerp(0.4, -0.15, u);
+        rLeg = lerp(-0.28, 0.45, u);
+        torsoX = lerp(0.22, -0.2, u);
+        extraFwd = snap * 0.18;
+        a.dust = u < 0.45 ? 1 : a.dust * 0.9;
+      }
     } else if (win) {
-      bob = Math.abs(Math.sin(t * 9)) * 0.32;
-      yaw = facing + t * 4.5;
-      lArm = -2.1 + Math.sin(t * 12) * 0.35;
-      rArm = -2.1 + Math.cos(t * 12) * 0.35;
-      lArmZ = Math.sin(t * 10) * 0.5;
-      rArmZ = -Math.sin(t * 10) * 0.5;
-      lLeg = Math.sin(t * 9) * 0.55;
-      rLeg = -Math.sin(t * 9) * 0.55;
-      headY = Math.sin(t * 6) * 0.4;
+      const pump = 0.5 + 0.5 * Math.sin(t * 5.2);
+      bob = Math.abs(Math.sin(t * 5.2)) * 0.16;
+      yaw = facing + Math.sin(t * 1.8) * 0.25;
+      lArm = -1.55 - pump * 0.55;
+      rArm = -1.35 - (1 - pump) * 0.55;
+      lArmZ = Math.sin(t * 5.2) * 0.28;
+      rArmZ = -Math.cos(t * 5.2) * 0.28;
+      lLeg = Math.sin(t * 5.2) * 0.22;
+      rLeg = 0.12;
+      headY = Math.sin(t * 3.2) * 0.2;
     } else if (sad) {
-      bob = -0.12;
-      leanX = 0.38;
-      lArm = 0.55;
-      rArm = 0.55;
-      headX = 0.45;
-      lLeg = 0.15;
-      rLeg = 0.15;
+      const sigh = Math.sin(t * 1.3) * 0.03;
+      bob = -0.16 + sigh;
+      leanX = 0.42;
+      lArm = 0.62;
+      rArm = 0.62;
+      lArmZ = 0.28;
+      rArmZ = -0.28;
+      headX = 0.5;
+      lLeg = 0.22;
+      rLeg = 0.18;
     }
 
     const y = position[1] + bob + a.hopY;

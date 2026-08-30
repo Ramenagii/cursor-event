@@ -10,7 +10,8 @@ import {
   HAMMER_BLOW,
   HAMMER_SWEET,
   highJumpScore,
-  hurdleHit,
+  hurdleClip,
+  markHurdleJump,
   javelinDistanceFromCharge,
   JAV_BLOW,
   JAV_SWEET,
@@ -77,7 +78,7 @@ function stillActing(r: DashRunner, now: number, finishLine: number) {
 function sweetFor(id: EventId): { lo: number; hi: number; blow: number } {
   if (id === "javelin") return { ...JAV_SWEET, blow: JAV_BLOW };
   if (id === "hammer") return { ...HAMMER_SWEET, blow: HAMMER_BLOW };
-  if (id === "lift" || id === "vault") return { lo: 62, hi: 78, blow: 100 };
+  if (id === "lift" || id === "vault") return { lo: 67, hi: 73, blow: 100 };
   return { ...PUT_SWEET, blow: PUT_BLOW };
 }
 
@@ -110,7 +111,7 @@ export function Game({
   const [poses, setPoses] = useState<[Pose, Pose]>(() => {
     if (!boot) return ["idle", "idle"];
     if (HOLD_WI.includes(boot)) return ["lift", "lift"];
-    if (FLIGHT.includes(boot)) return ["throw", "throw"];
+    if (FLIGHT.includes(boot) || boot === "archery") return ["throw", "throw"];
     return ["idle", "idle"];
   });
   const [mashHint, setMashHint] = useState([false, false]);
@@ -209,7 +210,7 @@ export function Game({
     setDashLeft(DASH_TIME);
     setLeft(id === "put" || id === "javelin" ? 10 : id === "longjump" ? 12 : id === "highjump" ? 14 : 8);
     if (HOLD_WI.includes(id)) setPoses(["lift", "lift"]);
-    else if (FLIGHT.includes(id)) setPoses(["throw", "throw"]);
+    else if (FLIGHT.includes(id) || id === "archery") setPoses(["throw", "throw"]);
     else setPoses(["idle", "idle"]);
     setScreen(id);
   }, []);
@@ -276,7 +277,7 @@ export function Game({
     });
     setThrown((h) => {
       const n = [...h];
-      n[i] = FLIGHT.includes(activeRef.current);
+      n[i] = FLIGHT.includes(activeRef.current) || activeRef.current === "archery";
       return n;
     });
     if (FLIGHT.includes(activeRef.current) || activeRef.current === "longjump") {
@@ -306,7 +307,7 @@ export function Game({
     setPoses((p) => {
       const n: [Pose, Pose] = [...p];
       if (id === "highjump") n[i] = C.score[i] >= 2 ? "jump" : "stumble";
-      else n[i] = C.score[i] >= 8 ? "win" : "stumble";
+      else n[i] = C.score[i] <= 1 ? "stumble" : "throw";
       return n;
     });
   };
@@ -330,6 +331,7 @@ export function Game({
     const r = dashRef.current[player];
     if (id === "hurdles") {
       r.jumpedAt = performance.now();
+      markHurdleJump(r);
       return;
     }
     if (id === "longjump") {
@@ -417,9 +419,9 @@ export function Game({
         if (r.stun > 0) r.stun -= dt;
         r.spd = Math.max(0, r.spd - 14 * dt);
         if (r.stun <= 0) r.pos = Math.min(DASH_LEN, r.pos + r.spd * dt);
-        if (screen === "hurdles" && r.stun <= 0 && hurdleHit(r.pos, r.jumpedAt, now)) {
-          r.stun = 0.7;
-          r.spd = 0;
+        if (screen === "hurdles" && r.stun <= 0 && hurdleClip(r)) {
+          r.stun = 0.4;
+          r.spd *= 0.35;
           flashStumble(i);
         }
         if (screen === "longjump" && !C.locked[i] && r.pos >= 96) {
@@ -452,7 +454,7 @@ export function Game({
         const poseOf = (i: 0 | 1): Pose => {
           if (screen === "longjump" && C.locked[i]) return C.score[i] < 6 ? "stumble" : "jump";
           if (d[i].pos >= DASH_LEN) return "win";
-          if (screen === "hurdles" && now - d[i].jumpedAt < 380) return "jump";
+          if (screen === "hurdles" && now - d[i].jumpedAt < 560) return "jump";
           if (d[i].stun > 0) return "stumble";
           if (d[i].spd > 2) return "run";
           return "idle";
@@ -481,7 +483,7 @@ export function Game({
     flightAt.current = 0;
     const start = performance.now();
     const limit = FLIGHT.includes(id) ? 10 : 8;
-    const rate = id === "hammer" ? 40 : id === "javelin" ? 32 : id === "vault" ? 36 : 38;
+    const rate = id === "hammer" ? 52 : id === "javelin" ? 46 : id === "vault" ? 50 : 54;
     const wi = HOLD_WI.includes(id);
     let last = start;
     let lastUi = 0;
@@ -533,7 +535,7 @@ export function Game({
           }
         } else {
           if (closeAt.current === 0) closeAt.current = now;
-          const wait = id === "vault" ? jumpDuration(3.4) * 1000 + 400 : SETTLE_MS;
+          const wait = id === "vault" ? jumpDuration(5.8) * 1000 + 350 : SETTLE_MS;
           if (now - closeAt.current < wait) {
             raf = requestAnimationFrame(loop);
             return;
@@ -554,7 +556,7 @@ export function Game({
     ended.current = false;
     flightAt.current = 0;
     const start = performance.now();
-    const speed = screen === "archery" ? 0.0042 : 0.0034;
+    const speed = screen === "archery" ? 0.0074 : 0.0062;
     const demoPlay = new URLSearchParams(window.location.search).get("play") === "1";
     let lastUi = 0;
     let raf = 0;
@@ -578,7 +580,7 @@ export function Game({
       }
       if (demoPlay && tapsLive.current) {
         for (const i of [0, 1] as const) {
-          if (!C.locked[i] && C.charge[i] >= 38 && C.charge[i] <= 62) tapOsc(i);
+          if (!C.locked[i] && C.charge[i] >= 47 && C.charge[i] <= 53) tapOsc(i);
         }
       }
       if (!ended.current && (tleft <= 0 || (C.locked[0] && C.locked[1]))) {
@@ -591,7 +593,7 @@ export function Game({
           return;
         }
         if (flightAt.current === 0) flightAt.current = now;
-        const wait = screen === "highjump" ? jumpDuration(4.4) * 1000 + 450 : 700;
+        const wait = screen === "highjump" ? jumpDuration(4.4) * 1000 + 450 : 1050;
         if (now - flightAt.current < wait) {
           raf = requestAnimationFrame(loop);
           return;
@@ -628,8 +630,8 @@ export function Game({
     setSlice(spun.slice);
     const idx = sliceIndex(spun.slice, spun.slices);
     const per = 360 / Math.max(1, spun.slices.length);
-    const extra = 360 * 4;
-    const target = extra + (360 - idx * per - per / 2);
+    const extra = 360 * 6;
+    const target = extra - (idx + 0.5) * per;
     setWheelRot((r) => r + target);
     setSpinMsg("THE WHEEL DECIDES YOUR HUMILIATION…");
     setScreen("spin");
@@ -639,8 +641,8 @@ export function Game({
       if (spun.slice.gamble === "jackpot") setSpinMsg(`JACKPOT — still ${EVENTS[spun.event].label}.`);
       else if (spun.slice.gamble === "bust") setSpinMsg(`HOUSE TAKES THE BET. ${EVENTS[spun.event].label} anyway.`);
       else setSpinMsg(`${spun.slice.label}. That sport is done after this.`);
-      window.setTimeout(() => goEvent(spun.event), 900);
-    }, 2200);
+      window.setTimeout(() => goEvent(spun.event), 1100);
+    }, 4200);
   }
 
   function nextFromRound() {
@@ -1056,7 +1058,7 @@ function OscBar({
         <span className="text-white/70">{locked ? "LOCKED" : `${pct | 0}%`}</span>
       </div>
       <div className="relative h-7 overflow-hidden rounded-md bg-white/10">
-        <div className="absolute inset-y-0 bg-lime-400/45" style={{ left: "28%", width: "44%" }} />
+        <div className="absolute inset-y-0 bg-lime-400/45" style={{ left: "46%", width: "8%" }} />
         <div className="absolute inset-y-0 w-1 bg-white" style={{ left: `${pct}%` }} />
       </div>
       <button

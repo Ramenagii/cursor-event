@@ -37,13 +37,15 @@ function span(t: number, a: number, b: number) {
 export function jumpDuration(jumpTravel: number) {
   if (jumpTravel <= 0.5) return 0.5;
   if (jumpTravel < 3.6) return 1.05;
-  return 1.48;
+  if (jumpTravel < 5.2) return 1.48;
+  return 1.38;
 }
 
 export function sampleJump(age: number, jumpTravel: number, jumpPower: number): JumpSample {
   if (jumpTravel <= 0.5) return sampleHurdle(age);
   if (jumpTravel < 3.6) return sampleLong(age, jumpTravel, jumpPower);
-  return sampleFlop(age, jumpTravel, jumpPower);
+  if (jumpTravel < 5.2) return sampleFlop(age, jumpTravel, jumpPower);
+  return sampleVault(age, jumpTravel, jumpPower);
 }
 
 function sampleHurdle(age: number): JumpSample {
@@ -248,6 +250,86 @@ function sampleFlop(age: number, jumpTravel: number, jumpPower: number): JumpSam
     rArm = 0.55;
     torsoX = lerp(1.05, 0.7, u);
     headX = 0.2;
+  }
+
+  return { bob, extraFwd, leanX, lLeg, rLeg, lArm, rArm, lArmZ, rArmZ, torsoX, headX };
+}
+
+function sampleVault(age: number, jumpTravel: number, jumpPower: number): JumpSample {
+  const dur = 1.38;
+  const t = Math.min(age, dur);
+  const h = 2.05 + Math.min(1.8, Math.max(0.8, jumpPower) * 0.42);
+  const p0 = 0.16;
+  const p1 = 0.38;
+  const p2 = 0.78;
+  const p3 = 1.08;
+  let bob = 0;
+  let extraFwd = 0;
+  let leanX = 0;
+  let lLeg = 0;
+  let rLeg = 0;
+  let lArm = 0.2;
+  let rArm = 0.2;
+  let lArmZ = 0.1;
+  let rArmZ = -0.1;
+  let torsoX = 0;
+  let headX = 0;
+
+  if (t < p0) {
+    const u = easeIn(t / p0);
+    bob = -0.28 * u;
+    extraFwd = 0.08 * jumpTravel * u;
+    leanX = 0.35 * u;
+    lLeg = 1.1 * u;
+    rLeg = 0.9 * u;
+    lArm = -1.6 * u;
+    rArm = -1.8 * u;
+    torsoX = 0.5 * u;
+  } else if (t < p1) {
+    const u = easeOut(span(t, p0, p1));
+    bob = lerp(-0.28, h * 0.72, u);
+    extraFwd = lerp(0.08, 0.48, u) * jumpTravel;
+    leanX = lerp(0.35, -0.95, u);
+    lLeg = lerp(1.1, -0.35, u);
+    rLeg = lerp(0.9, -1.15, u);
+    lArm = lerp(-1.6, -2.1, u);
+    rArm = lerp(-1.8, -2.2, u);
+    lArmZ = lerp(0.1, 0.7, u);
+    rArmZ = lerp(-0.1, -0.7, u);
+    torsoX = lerp(0.5, -0.55, u);
+    headX = lerp(0, -0.35, u);
+  } else if (t < p2) {
+    const u = span(t, p1, p2);
+    bob = h * (0.72 + 0.28 * Math.sin(Math.min(1, u) * (Math.PI / 2)));
+    extraFwd = lerp(0.48, 0.78, easeOut(u)) * jumpTravel;
+    leanX = lerp(-0.95, 0.85, u);
+    lLeg = lerp(-0.35, 0.55, u);
+    rLeg = lerp(-1.15, -0.2, u);
+    lArm = lerp(-2.1, -0.4, u);
+    rArm = lerp(-2.2, 0.2, u);
+    torsoX = lerp(-0.55, 0.7, u);
+    headX = lerp(-0.35, 0.45, u);
+  } else if (t < p3) {
+    const u = easeIn(span(t, p2, p3));
+    bob = lerp(h, 0.55, u);
+    extraFwd = lerp(0.78, 0.94, u) * jumpTravel;
+    leanX = lerp(0.85, 0.4, u);
+    lLeg = lerp(0.55, 0.25, u);
+    rLeg = lerp(-0.2, 0.35, u);
+    lArm = lerp(-0.4, 0.35, u);
+    rArm = 0.25;
+    torsoX = lerp(0.7, 0.2, u);
+    headX = lerp(0.45, 0.15, u);
+  } else {
+    const u = easeOut(span(t, p3, dur));
+    bob = lerp(0.55, -0.06, u);
+    extraFwd = jumpTravel;
+    leanX = lerp(0.4, 0.12, u);
+    lLeg = 0.2;
+    rLeg = 0.35;
+    lArm = 0.4;
+    rArm = 0.25;
+    torsoX = 0.1;
   }
 
   return { bob, extraFwd, leanX, lLeg, rLeg, lArm, rArm, lArmZ, rArmZ, torsoX, headX };
